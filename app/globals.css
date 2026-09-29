@@ -1,0 +1,26 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600;700;800&family=Space+Grotesk:wght@400;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #0b1020;
+  --foreground: #f8fafc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  @apply min-h-screen bg-slate-950 text-slate-100 antialiased;
+  background:
+    radial-gradient(circle at 10% 10%, rgba(94, 96, 236, 0.2), transparent 20%),
+    radial-gradient(circle at 90% 20%, rgba(124, 94, 255, 0.15), transparent 25%),
+    linear-gradient(145deg, #070a14 0%, #0b1020 45%, #0a132b 100%);
+}
+
+.panel {
+  @apply rounded-2xl border border-white/10 bg-white/[0.05] shadow-panel backdrop-blur-sm;
+}

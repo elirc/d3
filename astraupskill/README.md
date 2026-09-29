@@ -1,0 +1,7 @@
+# API-key lifecycle as a CRUD invariant
+
+This course studies [apiKeys.ts](../lib/services/apiKeys.ts), an organization-scoped API-key service. Its create method stores a hash and returns a raw credential once; list excludes revoked and soft-deleted rows; revoke marks a timestamp. The exported verifier had two inconsistencies: it ignored extra dot-separated segments and did not exclude soft-deleted keys.
+
+The patch requires exactly two nonempty segments and adds the deleted-at filter alongside the existing prefix, hash, organization and revocation predicates. The original is preserved in [this snapshot](snapshots/apiKeys.ts.original.txt). A source search found no production caller of `verifyApiKey` in this checkout. Accordingly, this is a tested service improvement and learning exercise, not a claim that an exposed authentication endpoint was repaired. Existing HTTP create/list routes use session authorization.
+
+Read the value map and worked diff, then predict the negative cases before consulting the solutions. Four focused runtime cases execute production service code with real Node SHA-256 and explicit database/Drizzle adapters. They cover malformed input, active success, inactive or mismatched rows, and persistence failures. The course distinguishes service decisions from SQL execution, HTTP authentication and concurrent revocation. Those boundaries matter when transferring this pattern into a production CRUD system.
