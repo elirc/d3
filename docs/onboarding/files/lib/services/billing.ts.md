@@ -48,7 +48,7 @@ This file is essential for understanding:
 - Subscription upsert by Stripe subscription ID handles repeated updates.
 
 Tradeoff:
-- Idempotency is at event-level by row existence, not transactional across all side effects.
+- Idempotency is at event-level by row existence, not transactional across all side effects. The row is inserted with status `received` before processing (lines 97-102), and the duplicate check (lines 92-95) does not look at status - so an event whose processing failed is treated as already handled on retry.
 - Plan inference from stripe price nickname is brittle.
 
 ## 7) Things A Junior Dev Should Notice

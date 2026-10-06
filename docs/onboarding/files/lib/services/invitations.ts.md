@@ -31,7 +31,7 @@ and 7-day expiration.
 2. Loads pending invitation by `tokenJti`.
 3. Checks expiration and membership existence.
 4. If already member, updates invitation as accepted and sets actor active org.
-5. Else inserts new membership and updates invitation + active org.
+5. Else inserts new membership and updates invitation + active org - **but this path is broken as committed**: `users` is used at lines 117 and 128 and never imported (imports are lines 1-8). On the new-member path, the membership insert and the "accepted" update succeed, then line 128 throws `ReferenceError: users is not defined`, so the active org is never set and no audit row is written. The existing-member path fails the same way at line 117, after marking the invite accepted. A runnable proof is in `astraupskill/06-SOLUTIONS-AND-REVIEW.md` (exercise 6).
 
 ## 5) How It Connects To Other Files
 - Uses `lib/rbac/permissions.ts` for invite creation permission.
@@ -44,7 +44,8 @@ and 7-day expiration.
 ## 6) Important Design Choices
 - Token uses HMAC secret from `INVITATION_TOKEN_SECRET` with fallback `dev-secret`.
 - `jti` is persisted in DB for lookup and replay safety.
-- Idempotent acceptance path for existing members prevents duplicates.
+- Intended idempotent acceptance path for existing members (lines 112-119) avoids duplicate memberships - once the missing import is fixed.
+- None of the three writes in acceptance share a transaction, so any failure after the membership insert leaves a consumed invitation.
 
 Tradeoff:
 - Secret fallback enables local dev but can silently reduce security in production if misconfigured.

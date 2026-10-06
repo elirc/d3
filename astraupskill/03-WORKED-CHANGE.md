@@ -1,12 +1,18 @@
 # Make two missing conditions explicit
 
-Before the patch, the verifier used:
+See the whole change for yourself (two hunks, three added lines and one changed line):
+
+```bash
+diff astraupskill/snapshots/apiKeys.ts.original.txt lib/services/apiKeys.ts
+```
+
+Before the patch, the verifier used (snapshot line 41):
 
 ```ts
 const [prefix, token] = keyWithPrefix.split(".");
 ```
 
-The replacement preserves both values while rejecting surplus segments:
+The replacement (`lib/services/apiKeys.ts:41-44`) preserves both values while rejecting surplus segments:
 
 ```ts
 const parts = keyWithPrefix.split(".");
@@ -15,7 +21,7 @@ const [prefix, token] = parts;
 if (!prefix || !token) return null;
 ```
 
-The lookup also gains `isNull(apiKeys.deletedAt)` in the existing conjunction. Prefix, hash, organization and revoked-at conditions remain. Compare the [snapshot](snapshots/apiKeys.ts.original.txt) with the [service](../lib/services/apiKeys.ts) rather than evaluating the parser change in isolation.
+The lookup (line 47) also gains `isNull(apiKeys.deletedAt)` in the existing conjunction. Prefix, hash, organization and revoked-at conditions remain. Compare the [snapshot](snapshots/apiKeys.ts.original.txt) with the [service](../lib/services/apiKeys.ts) rather than evaluating the parser change in isolation.
 
 For `sk_test.test-token.extra`, execution now stops before hashing and database access. For `sk_test.test-token`, it hashes the token and evaluates all five conditions. A soft-deleted matching row yields no eligible result, so no usage write occurs. An active matching row keeps the existing return and timestamp behavior.
 

@@ -16,7 +16,7 @@
   - Is the route intentionally idempotent?
   - Are failures mapped to clear client-safe errors?
   - Is the route mutating state it never validates?
-- subtle bugs: route-level checks that omit active org enforcement when middleware is later changed.
+- subtle bugs: route-level checks that omit active org enforcement when middleware is later changed; a feature gate applied on one entry point but not its twin (`checkFeature` in `actions/api-key-actions.ts:10`, absent from `app/api/api-keys/route.ts:18-29`).
 
 ## Database Schema and Persistence Logic
 - what to look for: foreign keys, soft-delete columns, nullability, unique indexes, enums, and indexing assumptions.
@@ -41,7 +41,7 @@
   - Which paths are safely idempotent?
   - Are DB writes isolated from external calls?
   - Should this flow use unique constraints or transactions?
-- subtle bugs: duplicate API key hashes accepted if random collisions and retries are not handled.
+- subtle bugs: a "has this event been seen?" check that ignores whether the earlier attempt succeeded (`lib/services/billing.ts:92-95`).
 
 ## Auth / Permissions / Security-Sensitive Paths
 - what to look for: layered checks (middleware + route + service/withPermission), token handling, email trust boundaries.
@@ -49,7 +49,7 @@
 - questions to ask:
   - Is authorization enforced once at the boundary and once at mutation points that matter?
   - Are invitation tokens validated for both identity and expiry?
-- subtle bugs: treating an invited email as trusted input after only one of email/session/token checks.
+- subtle bugs: treating an invited email as trusted input after only one of email/session/token checks; a signing secret with a silent fallback (`INVITATION_TOKEN_SECRET ?? "dev-secret"`, `lib/services/invitations.ts:10`) that lets anyone forge invitations if the env var is missing in production; a list endpoint that returns secret-derived columns to read-only roles (`listApiKeys`, `lib/services/apiKeys.ts:61-66`).
 
 ## Realtime or Event-Driven Code
 - what to look for: webhook signature verification, idempotency keys, and deduplication.
@@ -82,3 +82,4 @@
   - Do we test owner/member viewer transitions?
   - Is one path asserting duplicate webhook replay safety?
 - subtle bugs: a critical service passes because route tests use mock permissions instead of real rules.
+- current state: the only test is `tests/api-key-verify-boundary.test.mjs`, for a function nothing calls. The cheapest high-value additions are the invitation-acceptance path (which would have caught the missing `users` import - see `astraupskill/06-SOLUTIONS-AND-REVIEW.md`) and the webhook retry path. Note that TypeScript itself would flag the missing import; there is no `typecheck` script, but `next build` type-checks by default and `npx tsc --noEmit` (tsconfig already sets `noEmit`) would catch it - adding either to CI is the zero-cost first step.

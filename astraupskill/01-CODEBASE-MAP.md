@@ -1,9 +1,41 @@
 # Map credential shape to a usage write
 
-Start with `verifyApiKey(organizationId, keyWithPrefix)` in [apiKeys.ts](../lib/services/apiKeys.ts). Splitting the input produces parts. Length must be two, and neither prefix nor token may be empty. Only then does `hashApiKey` hash the token with SHA-256. The database read combines five requirements: matching prefix, matching hash, matching organization, null revoked timestamp and null deleted timestamp.
+## The verifier, line by line
 
-A missing match returns null before any write. A matching row leads to an update of `lastUsedAt` by the found id, followed by returning that row. The timestamp update is bookkeeping after the read; it is not an atomic recheck of every lifecycle predicate.
+`verifyApiKey(organizationId, keyWithPrefix)` is at [lib/services/apiKeys.ts:40-52](../lib/services/apiKeys.ts):
 
-Compare `listApiKeys`, which already filters both lifecycle timestamps. Check the [schema](../lib/db/schema.ts) for `deletedAt`, then [hardDelete.ts](../lib/jobs/hardDelete.ts) for delayed physical deletion. This explains why a retained row cannot be treated as an active credential merely because it still exists.
+| Line | Step | Outcome on failure |
+|---|---|---|
+| 41-42 | `split(".")`; require exactly two parts | `null`, no hash, no query |
+| 43-44 | destructure; require both non-empty | `null`, no hash, no query |
+| 45 | `hashApiKey(token)` - SHA-256 hex of the token part only (helper at 12-14) | - |
+| 46-48 | `findFirst` where prefix, hash and organization match **and** `revokedAt` and `deletedAt` are null | - |
+| 49 | no match | `null`, no write |
+| 50 | update `lastUsedAt` by `found.id` | error propagates |
+| 51 | return the row | - |
 
-The [HTTP routes](../app/api/api-keys/route.ts) call create and list with session permissions. No production verifier caller was found. Draw the service's argument boundary rather than inventing a header-extraction path. The [test](../tests/api-key-verify-boundary.test.mjs) invokes that exported verifier directly and records read and write decisions.
+The usage write is bookkeeping after the read, not an atomic re-check: nothing stops a revoke landing between lines 46 and 50.
+
+## How a key is made
+
+`createApiKey` (lines 16-38) generates 32 random bytes as 64 hex chars (`raw`), takes `sk_` plus the **first 8 characters of `raw`** as the prefix (line 23), stores `keyHash = sha256(raw)`, and returns `"<prefix>.<raw>"` once (line 37). So a presented key's token part is the whole `raw`, and its prefix repeats the start of it. That is why verification hashes only the part after the dot.
+
+## The rest of the API-key surface
+
+| Entry | File | Auth | Plan gate |
+|---|---|---|---|
+| `GET /api/api-keys` | `app/api/api-keys/route.ts:8-16` | session + `view` on `apiKey` | none |
+| `POST /api/api-keys` | `app/api/api-keys/route.ts:18-29` | session + `manage_api_keys` | **none** |
+| `POST /api/api-keys/revoke` | `app/api/api-keys/revoke/route.ts:7-17` | session + `manage_api_keys` | none |
+| `createApiKeyAction` | `actions/api-key-actions.ts:8-15` | `withPermission("manage_api_keys")` | `checkFeature(..., "apiKeys")` (line 10) |
+| `revokeApiKeyAction`, `listApiKeysAction` | `actions/api-key-actions.ts:17-26` | `withPermission` | none |
+
+Two facts from this table drive exercises in chapter 05: the plan gate exists on the server action but not on the HTTP route that does the same thing, and every role down to `viewer` has `view` on `apiKey` (`lib/rbac/permissions.ts:51`, `71`, `86`, `95`), so they all receive whatever `listApiKeys` returns.
+
+## Lifecycle columns
+
+The `api_keys` table (`lib/db/schema.ts:123-135`) has `revokedAt` and `deletedAt`. `revokeApiKey` (lines 54-59) sets `revokedAt`, scoped by id **and** organization. Nothing in the codebase sets `api_keys.deletedAt` - the only `deletedAt: new Date()` write is for memberships (`lib/services/members.ts:90`). The cleanup job `lib/jobs/hardDelete.ts:14-16` physically deletes keys 30 days after `deletedAt`; revoked-but-not-deleted keys are kept forever.
+
+## The test
+
+[tests/api-key-verify-boundary.test.mjs](../tests/api-key-verify-boundary.test.mjs) loads the real service through `tests/helpers/load-typescript.mjs` and calls `verifyApiKey` directly. Draw the boundary at the service's arguments: there is no header-parsing route to test.

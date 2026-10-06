@@ -76,7 +76,7 @@ A common trace is: create organization -> membership record -> active org set ->
 - An action is usually tied to an organization context.
 - Soft deletion is preferred over immediate deletion in core tables.
 - Permissions have a base role matrix plus overrides.
-- Billing side-effects are intentionally idempotent where external event replay is possible.
+- Billing webhook handling is *intended* to be idempotent (`lib/services/billing.ts:92-95` skips a known `event.id`), but the check ignores whether the earlier attempt succeeded - see `02-review-checklists.md`.
 - A user can exist without an active org, but feature paths usually fail safely without one.
 
 ## Where a junior dev should be careful
@@ -85,7 +85,20 @@ A common trace is: create organization -> membership record -> active org set ->
 - Keep organization scoping on every data access.
 - Validate every user-facing payload even if a route already checks auth.
 - Treat email addresses and invitation tokens as user identity-carrying values.
-- Use explicit plan gates for feature-limited behaviors.
+- Use explicit plan gates for feature-limited behaviors - and put them where every entry point passes. Today `checkFeature` is called only from `actions/api-key-actions.ts:10`; `POST /api/api-keys` skips it.
+
+## Known defects in the code as committed (verified 2026-10-06)
+
+- `lib/services/invitations.ts` uses `users` (lines 117, 128) without importing it; accepting an invitation throws after the membership is created.
+- `middleware.ts` redirects `/onboarding` to `/onboarding` for users without an active organization (lines 10, 46-47).
+- `GET /api/api-keys` returns full key rows, including `keyHash`, to every role down to `viewer`.
+- The Stripe webhook can permanently drop an event whose processing failed once.
+
+Each is worked through, with file:line evidence, in `astraupskill/05-PRACTICE.md` exercises 6-10.
+
+## Testing
+
+One test file: `node --experimental-vm-modules --test tests/api-key-verify-boundary.test.mjs` (4 cases, no install needed; there is no `npm test` script). It covers `verifyApiKey` only.
 
 ## Big picture risks / complexity hotspots
 

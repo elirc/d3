@@ -51,7 +51,9 @@ Tradeoffs:
 - edge cases: API callbacks that should bypass auth.
 - maintainability concerns: coupling to hard-coded route prefixes.
 - missing validation: role-based restrictions on admin-only pages rely on middleware + possible route/service logic.
-- state consistency: active org redirect can create loops if onboarding fails to set it.
+- state consistency: the loop is unconditional, not hypothetical. `/onboarding` is itself in `protectedRoutes` (line 10), and lines 46-47 redirect every protected path to `/onboarding` when the user has no active organization - including `/onboarding`. A signed-in user with no organization can never reach the onboarding page. Fix: skip the active-org check for `/onboarding`.
+- runtime: this file imports `getActiveOrganizationForActor` (line 4), which queries PostgreSQL through Drizzle/`pg`. Next 14 middleware runs on the Edge runtime; whether this builds and runs is not verified here - check with `npm run build` before relying on it.
+- API callers: a non-super-admin calling `/api/admin/*` gets a redirect to `/dashboard` (lines 40-42), not a 403 JSON response.
 - testability: difficult to unit-test this path without integration coverage.
 
 ## 9) Common Change Scenarios

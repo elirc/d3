@@ -46,7 +46,8 @@ Tradeoff:
 - edge cases: payload size/encoding issues with raw body.
 - missing validation: event type-specific schema validation should exist deeper in service.
 - race conditions: concurrent webhook deliveries may attempt same upsert.
-- error handling: broad catch hides all non-signature failures to same message.
+- error handling: broad catch (lines 18-20) hides all non-signature failures behind the same `400 Invalid signature`. Combined with the service recording the event as `received` before processing (`lib/services/billing.ts:97-102`) and treating any existing row as a duplicate (line 95), a processing failure followed by Stripe's retry silently drops the event.
+- configuration: `STRIPE_WEBHOOK_SECRET ?? "dev"` (line 15) means a missing secret does not fail loudly; signatures simply never match.
 
 ## 9) Common Change Scenarios
 - Add event replay endpoint for local testing:
